@@ -145,7 +145,7 @@ procedures:
     type: entry
     required: false
     label: Output File
-    documentation: If the value is provided, the command output will be saved to this file instead of the output parameter. The output parameter will be empty.
+    documentation: If the value is provided, the command output will be saved to this file instead of the output parameter. The output parameter will be empty. Use it for commands that return secrets, for example sts get-session-token, secretsmanager get-secret-value or s3 presign, because otherwise the output is stored in the output parameter and the step summary, which are not masked, and the job log masks only the secret values that the plugin knows. At Debug Level trace, aws --debug writes response bodies to stderr and the plugin logs that stderr, so Output File does not keep them out of the job log.
   outputParameters:
     output: 'Response received from the aws cli'
 
