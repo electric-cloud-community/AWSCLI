@@ -304,6 +304,8 @@ sub runScript {
     my $cli = $self->_cli();
 
     my $response = eval "$script";
+    # the script may use (or set) AWS credentials without calling wrapAuth
+    _maskAwsSecrets();
     if ($@) {
         die "Failed to execute the script: $@";
     }

@@ -149,4 +149,10 @@ my ($log7) = runPlugin('runScript', { script => 'my $c = $self->wrapAuth(); $ENV
 like($log7, qr/^Response: \[PROTECTED\]$/m, 'Run Script response is masked');
 noFake($log7, 'Run Script log');
 
+# Run Script without wrapAuth: AWS secrets from the agent environment or set by the script itself
+my $rsToken = 'FAKE+runscript/SESSION=token+no/wrapAuth';
+my ($log8) = runPlugin('runScript', { script => qq/\$ENV{AWS_SESSION_TOKEN} = '$rsToken'; \$ENV{AWS_SESSION_TOKEN}/ }, result(0, '', ''));
+like($log8, qr/^Response: \[PROTECTED\]$/m, 'Run Script without wrapAuth: response is masked');
+unlike($log8, qr/\Q$rsToken\E/, 'Run Script without wrapAuth: log has no session token');
+
 done_testing();
