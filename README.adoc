@@ -1,6 +1,6 @@
-Plugin version 1.2.2
+Plugin version 1.2.3
 
-Revised on October 18, 2021
+Revised on December 13, 2026
 
 
 
@@ -39,7 +39,7 @@ parameters on procedures that use them.
 To create plugin configurations in CloudBees CD, do these steps:
 
 * Go to Adminstration -> Plugins to open the Plugin Manager.
-* Find the AWSCLI-1.2.2 row.
+* Find the AWSCLI-1.2.3 row.
 * Click *Configure* to open the
      Configurations page.
 * Click *Create Configuration* as per the description of parameters below.
@@ -226,6 +226,11 @@ print Dumper $r;
 
 [[rns]]
 == Release notes
+
+
+=== AWSCLI 1.2.3
+
+- The plugin no longer writes the temporary credentials of the assumed role (STS) or the values of environment variables to the job log, and it masks AWS_SECRET_ACCESS_KEY and AWS_SESSION_TOKEN values set in the Environment Variables fields. In the aws --debug output that the plugin logs or puts into error messages, security tokens, SSO bearer and refresh tokens, client secrets and the credentials in the response bodies of assume-role, web identity (IRSA) and SSO calls are masked by key name. With Output File set, the debug log no longer shows the command output (at Debug Level trace, aws --debug response bodies still reach the log). The Run Script response is logged with masking. FlowPDF itself still logs the values of procedure parameters, including the Run CLI Arguments and Environment Variables fields, and the command line.
 
 
 === AWSCLI 1.2.2
