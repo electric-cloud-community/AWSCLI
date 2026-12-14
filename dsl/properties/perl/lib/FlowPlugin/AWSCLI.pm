@@ -43,7 +43,7 @@ sub checkConnection {
         $command->addArguments("sts", "get-caller-identity");
         my $res = $self->_cli()->runCommand($command);
         if ($res->getCode() != 0) {
-            die "Failed to execute sts get-caller-identity: code " . $res->getCode() . ", stderr: " . $res->getStderr();
+            die "Failed to execute sts get-caller-identity: code " . $res->getCode() . ", stderr: " . _redact($res->getStderr());
         }
         logInfo($res->getStdout());
         1;
@@ -111,7 +111,6 @@ sub wrapAuth {
                     die "Failed to assume role $roleArn: " . $response->getStderr();
                 }
                 my $output = $response->getStdout();
-                logTrace("Assume response $output");
                 my $c = decode_json($output);
                 $ENV{AWS_SESSION_TOKEN} = $c->{Credentials}->{SessionToken};
                 $ENV{AWS_ACCESS_KEY_ID} = $c->{Credentials}->{AccessKeyId};
@@ -142,7 +141,27 @@ sub wrapAuth {
         my $envRaw = $configValues->getParameter('envConfig')->getValue();
         _setEnv($envRaw);
     }
+    _maskAwsSecrets();
     return $command;
+}
+
+# AWS_SECRET_ACCESS_KEY and AWS_SESSION_TOKEN can be set at run time (STS assume-role, machine
+# environment, the Environment Variables fields). Those values are not config credentials, so
+# FlowPDF does not mask them unless told to. Other environment variable values are not masked.
+sub _maskAwsSecrets {
+    FlowPDF::Log->setMaskPatterns($_) for grep { $_ } @ENV{qw/AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN/};
+}
+
+# For stderr of aws --debug: masks registered secrets, and by key name the values that botocore
+# prints and the plugin never sees: x-amz-security-token and x-amz-sso_bearer_token headers,
+# response bodies of assume-role, AssumeRoleWithWebIdentity (IRSA) and SSO GetRoleCredentials,
+# WebIdentityToken, and the SSO OIDC CreateToken body (clientSecret, refreshToken)
+sub _redact {
+    my ($text) = @_;
+    # plain function call on purpose: FlowPDF::Log->maskLine(...) returns the string "FlowPDF::Log"
+    $text = FlowPDF::Log::maskLine($text // q{});
+    $text =~ s/((?:x-amz-security-token|secret_?access_?key|session_?token|web_?identity_?token|sso_?bearer_?token|access_?token|refresh_?token|client_?secret)(?:['"]?\s*[:=]\s*b?['"]?|>))[^'"\s,}<&]+/$1\[PROTECTED]/gi;
+    return $text;
 }
 
 
@@ -156,8 +175,9 @@ sub _setEnv {
         }
         my ($key, $value) = split(/=/, $pair, 2);
         $ENV{$key} = $value;
-        logInfo("Using environment variable $key = $value");
+        logInfo("Using environment variable $key");
     }
+    _maskAwsSecrets();
 }
 
 
@@ -241,9 +261,11 @@ sub runCLI {
     }
     logDebug("Command: ", $command);
     my $res = $cli->runCommand($command);
-    logDebug("Response:", $res);
+    # with Output File the output must not reach the log; --debug stderr is redacted
+    logDebug("Response:", { %$res, stdout => ($p->{outputFile} ? '[not logged, Output File is set]' : $res->getStdout()),
+        stderr => _redact($res->getStderr()) });
     if ($res->getCode() != 0) {
-        die "Failed to execute command: code " . $res->getCode() . ", error: " . $res->getStderr();
+        die "Failed to execute command: code " . $res->getCode() . ", error: " . _redact($res->getStderr());
     }
     my $stdout = $res->getStdout();
 
@@ -282,13 +304,16 @@ sub runScript {
     my $cli = $self->_cli();
 
     my $response = eval "$script";
+    # the script may use (or set) AWS credentials without calling wrapAuth
+    _maskAwsSecrets();
     if ($@) {
         die "Failed to execute the script: $@";
     }
     if(ref $response) {
         $response = encode_json($response);
     }
-    print "Response: $response\n";
+    # through the logger, so that registered secrets are masked
+    logInfo("Response: $response");
     $sr->setOutputParameter('response', $response);
     my $summary = length($response) > 200 ? substr($response, 0, 200) . '...' : $response;
     $sr->setJobStepSummary("Response: $summary");
